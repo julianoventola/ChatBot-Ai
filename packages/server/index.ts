@@ -1,15 +1,11 @@
 import express, { type Request, type Response } from 'express';
 import { config } from 'dotenv';
-import OpenAI from 'openai';
+
 import z from 'zod';
-import { conversationRespository } from './repositories/conversation.repository';
+import { chatService } from './services/chat.service';
 
 config();
 const useAI = false;
-const client = new OpenAI({
-  baseURL: 'https://api.deepseek.com',
-  apiKey: process.env.API_KEY,
-});
 
 const app = express();
 app.use(express.json());
@@ -39,19 +35,11 @@ app.post('/api/chat', async (request: Request, response: Response) => {
   try {
     let result = 'No AI was used';
     if (useAI) {
-      const completion = await client.chat.completions.create({
-        messages: [{ role: 'system', content: prompt }],
-        model: 'deepseek-chat',
-        // conversationId: getLastResponseId("test")
-      });
-      let result = 'No AI response';
-      if (completion && completion.choices.length) {
-        conversationRespository.setLastResponseId(
-          conversationId,
-          completion.id
-        );
-        result = completion.choices[0]!.message.content as string;
-      }
+      const { id, message } = await chatService.sendMessge(
+        prompt,
+        conversationId
+      );
+      result = message;
     }
     return response.json({ prompt, message: result });
   } catch (error) {
