@@ -2,6 +2,7 @@ import express, { type Request, type Response } from 'express';
 import { config } from 'dotenv';
 import OpenAI from 'openai';
 import z from 'zod';
+import { conversationRespository } from './repositories/conversation.repository';
 
 config();
 const useAI = false;
@@ -15,10 +16,8 @@ app.use(express.json());
 const port = process.env.PORT || 5000;
 
 app.get('/api/hello', (request: Request, response: Response) => {
-  response.json({ message: 'Olá você!' });
+  response.json({ message: 'Olá!' });
 });
-
-const conversations = new Map<string, string>();
 
 const chatSchema = z.object({
   prompt: z
@@ -34,17 +33,23 @@ app.post('/api/chat', async (request: Request, response: Response) => {
   if (!parseResult.success) {
     return response.status(400).json(z.treeifyError(parseResult.error));
   }
+
   const { prompt, conversationId } = request.body;
+
   try {
     let result = 'No AI was used';
     if (useAI) {
       const completion = await client.chat.completions.create({
         messages: [{ role: 'system', content: prompt }],
         model: 'deepseek-chat',
+        // conversationId: getLastResponseId("test")
       });
       let result = 'No AI response';
       if (completion && completion.choices.length) {
-        conversations.set(conversationId, completion.id);
+        conversationRespository.setLastResponseId(
+          conversationId,
+          completion.id
+        );
         result = completion.choices[0]!.message.content as string;
       }
     }
