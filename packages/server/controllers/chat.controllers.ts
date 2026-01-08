@@ -24,6 +24,11 @@ export const chatController = {
 
     try {
       let result = 'No AI was used';
+      if (!useAI) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 3000);
+        });
+      }
       if (useAI) {
         const { id, message } = await chatService.sendMessge(
           prompt,

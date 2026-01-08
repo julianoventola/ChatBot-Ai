@@ -1,8 +1,9 @@
 import axios from 'axios';
+import ReactMD from 'react-markdown';
 import { useForm } from 'react-hook-form';
 import { FaArrowUp } from 'react-icons/fa';
 import { Button } from './ui/button';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 type FormData = {
   prompt: string;
@@ -20,8 +21,15 @@ type Message = {
 
 function ChatBot() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [isBotTyping, setIsBotTyping] = useState(false);
+  const [errorBot, setErrorBot] = useState('');
   const conversationId = useRef(crypto.randomUUID());
   const { register, handleSubmit, reset, formState } = useForm<FormData>();
+  const lastMessageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    lastMessageRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -31,42 +39,70 @@ function ChatBot() {
   };
 
   const onSubmit = async ({ prompt }: FormData) => {
-    setMessages((prev) => [...prev, { content: prompt, role: 'user' }]);
-    reset();
     try {
+      setIsBotTyping(true);
+      setMessages((prev) => [...prev, { content: prompt, role: 'user' }]);
+      setErrorBot('');
+      reset({ prompt: '' });
+
       const { data } = await axios.post<ChatResponse>(
         'http://localhost:5000/api/chat',
         {
           prompt,
-          conversationId: conversationId.current, // Agora é acessado dentro do handler de evento
+          conversationId: conversationId.current,
         }
       );
+      setIsBotTyping(false);
       setMessages((prev) => [...prev, { content: data.message, role: 'bot' }]);
     } catch (error) {
       console.error('Error submitting form:', error);
+      setErrorBot('Something went wrong, try again later');
+      setIsBotTyping(false);
+    }
+  };
+
+  const onCopyMessage = (e: React.ClipboardEvent<HTMLParagraphElement>) => {
+    const selection = window.getSelection()?.toString().trim();
+    if (selection) {
+      e.preventDefault();
+      e.clipboardData.setData('text/plain', selection);
     }
   };
 
   return (
-    <div>
-      <div className="flex flex-col gap-2 mb-8">
+    <div className="flex flex-col h-full">
+      <div className="flex flex-col flex-1 gap-2 mb-8 overflow-y-auto">
         {messages.map((message, index) => (
-          <p
+          <div
+            onCopy={onCopyMessage}
             className={`px-3 py-1 rounded-xl ${
               message.role === 'user'
-                ? 'bg-blue-600 text-white self-end'
-                : 'bg-gray-200 text-black self-start'
+                ? 'bg-blue-600 text-white self-end ml-8 mr-2'
+                : 'bg-gray-200 text-black self-start ml-2 mr-8'
             }`}
             key={index}
+            ref={index === messages.length - 1 ? lastMessageRef : null}
           >
-            {message.content}
-          </p>
+            <ReactMD>{message.content}</ReactMD>
+          </div>
         ))}
+        {isBotTyping && (
+          <div className="flex gap-1 px-3 py-3 bg-gray-200 rounded-xl self-start">
+            <div className="w-2 h-2 rounded-full bg-pink-500 animate-pulse"></div>
+            <div className="w-2 h-2 rounded-full bg-yellow-500 animate-pulse [animation-delay:0.2s]"></div>
+            <div className="w-2 h-2 rounded-full bg-cyan-500 animate-pulse [animation-delay:0.4s]"></div>
+          </div>
+        )}
+        {errorBot && (
+          <p className="px-3 py-1 text-red-500 bg-gray-200 rounded-xl self-start">
+            {errorBot}
+          </p>
+        )}
       </div>
       <form
         onSubmit={handleSubmit(onSubmit)}
         onKeyDown={onKeyDown}
-        className="flex flex-col gap-2 items-end border-2 p-4 rounded-3xl"
+        className="flex gap-2 items-end border-2 p-4 rounded-3xl"
       >
         <textarea
           {...register('prompt', {
@@ -75,11 +111,15 @@ function ChatBot() {
               return data.trim().length > 0 && data.length > 4;
             },
           })}
-          className="w-full border-0 focus:outline-0 resize-none"
+          autoFocus
+          className="w-full h-20 border-0 focus:outline-0 resize-none"
           placeholder="Ask anything"
           maxLength={1000}
         />
-        <Button disabled={!formState.isValid} className="rounded-full w-9 h-9">
+        <Button
+          disabled={!formState.isValid && !isBotTyping}
+          className="rounded-full w-9 h-9 self-start"
+        >
           <FaArrowUp />
         </Button>
       </form>
